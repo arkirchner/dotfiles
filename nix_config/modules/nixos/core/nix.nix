@@ -3,8 +3,8 @@
   flake.modules.nixos.nix = {
     nix.gc = {
       automatic = true;
-      dates = "weekly";
-      options = "--delete-generations +5";
+      dates = "*-*-01/3 03:15:00";
+      options = "--delete-older-than 14d";
     };
 
     nix.settings = {

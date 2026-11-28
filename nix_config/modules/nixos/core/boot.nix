@@ -3,7 +3,10 @@
   flake.modules.nixos.boot =
     { pkgs, ... }:
     {
-      boot.loader.systemd-boot.enable = true;
+      boot.loader.systemd-boot = {
+        enable = true;
+        configurationLimit = 5;
+      };
       boot.loader.efi.canTouchEfiVariables = true;
 
       # A graphical boot. plymouth holds the console from the initrd, through
