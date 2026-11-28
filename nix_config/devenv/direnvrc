@@ -1,0 +1,22 @@
+# Source from the project's .envrc with the name of its shared devenv.
+load_project_devenv() {
+  local definitions lock revision direnvrc runtime_dir
+  definitions="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return
+  lock="$definitions/../flake.lock"
+
+  watch_file "${BASH_SOURCE[0]}" "$lock"
+  revision="$(jq -er '.nodes.nixpkgs.locked.rev' "$lock")" || return
+
+  # Match the desktop session when launched from a shell without XDG variables.
+  runtime_dir="/run/user/$UID"
+  if [[ -z "${XDG_RUNTIME_DIR:-}" && -d "$runtime_dir" && -O "$runtime_dir" ]]; then
+    export XDG_RUNTIME_DIR="$runtime_dir"
+  fi
+
+  direnvrc="$(devenv direnvrc)" || return
+  eval "$direnvrc" || return
+  use devenv --from "path:$definitions/${1:?expected a devenv name}" \
+    -o nixpkgs "github:NixOS/nixpkgs/$revision"
+}
+
+load_project_devenv "$@"

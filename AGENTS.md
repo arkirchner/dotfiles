@@ -111,16 +111,11 @@ PostgreSQL is not a NixOS service any more. It belongs to the project that needs
 it, as a devenv service, so it only exists while that project's environment is
 up. `xikolo` has postgres and seaweedfs; `codeocean` has postgres and nomad.
 
-The definitions live here, in `nix_config/devenv/<app>/devenv.nix`. The app repo
-holds **no devenv files**: its `.envrc` is an `eval "$(devenv direnvrc)"` line
-followed by one `use devenv --from` line that names the definition, and that is
-enough.
+The definitions live in `nix_config/devenv/<app>/devenv.nix`. Each Xikolo
+checkout loads its environment with this line in `.envrc`:
 
 ```bash
-eval "$(devenv direnvrc)"
-
-use devenv --from ../dotfiles/nix_config/devenv/xikolo \
-  -o nixpkgs "github:NixOS/nixpkgs/$(nix flake metadata --json ../dotfiles/nix_config | jq -r .locks.nodes.nixpkgs.locked.rev)"
+source ../dotfiles/nix_config/devenv/direnvrc xikolo
 ```
 
 `--from` makes devenv read `devenv.nix` from an arbitrary directory while
@@ -131,22 +126,12 @@ Two directories of the same app therefore run two independent clusters with the
 same database names — `~/Documents/xikolo` and `~/Documents/xikolo2` need no
 coordination, which is the point.
 
-`-o nixpkgs` is what keeps one nixpkgs in the store. Without it devenv resolves
-its own `cachix/devenv-nixpkgs:rolling`, because the `inputs.nixpkgs.follows` that
-would tie it to this flake has nowhere to live once there is no `devenv.yaml`.
-Reading the revision out of `flake.lock` costs ~60ms per load and needs `jq` on
-the plain `PATH`, because direnv evaluates `.envrc` before any dev shell is
-active.
-
-`use devenv` itself comes from devenv's own `direnvrc`, `eval`-ed by the app's
-`.envrc` before `use devenv` — devenv's canonical direnv pattern. It is loaded
-per-project and not from `~/.config/direnv/direnvrc`, because devenv's direnvrc
-redefines two nix-direnv functions (`_nix_direnv_preflight`,
-`_nix_import_env`) with different semantics, and a global preload shadows
-nix-direnv in every `use flake` directory. Within an `.envrc` it still has to
-be `eval "$(devenv direnvrc)"`, not `source "$(devenv direnvrc)"`: that form
-fails under bash 5.3 with "File name too long" instead of sourcing the string
-as a script.
+The shared loader reads the existing devenv nixpkgs revision from
+`flake.lock` with `jq` and passes it to devenv. It loads devenv's direnv
+functions inside the project so they stay out of `use flake` projects.
+It also fills in `XDG_RUNTIME_DIR` from the user's desktop runtime directory
+when the calling shell lacks it. This lets headless commands use the same
+PostgreSQL socket as the desktop session.
 
 The toolchain comes from here too. `nix_config/devenv/<app>/devenv.nix` imports
 the app's shell body over relative paths and wraps it in
