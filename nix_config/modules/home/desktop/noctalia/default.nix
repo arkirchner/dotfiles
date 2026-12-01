@@ -35,6 +35,8 @@
 
           bar.default = {
             position = "top";
+            margin_ends = 0;
+            radius = 0;
             start = [
               "launcher"
               "workspaces"
