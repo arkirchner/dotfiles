@@ -13,10 +13,7 @@
         gc = "git commit";
         gd = "git diff";
         go = "git checkout ";
-        gk = "gitk --all&";
-        gx = "gitx --all";
         hpi-vpn = "sudo snx-rs -o vpn -s vpn.hpi.de";
-        nixos-update = "sudo nixos-rebuild switch";
       };
 
       programs = {
