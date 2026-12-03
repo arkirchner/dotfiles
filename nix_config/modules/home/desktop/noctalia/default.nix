@@ -43,6 +43,8 @@
             ];
             center = [ "active_window" ];
             end = [
+              "cpu"
+              "ram"
               "network"
               "volume"
               "bluetooth"
@@ -50,6 +52,17 @@
               "wallpaper"
               "clock"
             ];
+          };
+
+          widget.cpu = {
+            type = "sysmon";
+            stat = "cpu_usage";
+            visualization = "none";
+          };
+          widget.ram = {
+            type = "sysmon";
+            stat = "ram_pct";
+            visualization = "none";
           };
 
           # The wallpaper widget only opens the picker out of the box, so the
