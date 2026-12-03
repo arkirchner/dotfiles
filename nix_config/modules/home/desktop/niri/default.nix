@@ -135,7 +135,7 @@
                 "settings-toggle"
               ];
             };
-            "Print" = {
+            "Mod+Shift+S" = {
               spawn = [
                 "noctalia"
                 "msg"
