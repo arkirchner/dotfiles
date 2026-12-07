@@ -54,6 +54,8 @@
             ];
           };
 
+          widget.clock.format = "{:%d.%m.%Y  %H:%M}";
+
           widget.cpu = {
             type = "sysmon";
             stat = "cpu_usage";
