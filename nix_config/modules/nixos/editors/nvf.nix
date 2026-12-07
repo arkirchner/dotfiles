@@ -11,6 +11,29 @@
           ruby-lsp
         ]
       );
+
+      # Map Neovim filetypes to the language IDs used by LTeX+.
+      ltexLanguageIds = {
+        bib = "bibtex";
+        context = "context";
+        gitcommit = "gitcommit";
+        html = "html";
+        mail = "mail";
+        markdown = "markdown";
+        mdx = "mdx";
+        org = "org";
+        pandoc = "markdown";
+        plaintex = "latex";
+        quarto = "quarto";
+        rmd = "rmd";
+        rnoweb = "rsweave";
+        rst = "restructuredtext";
+        ruby = "ruby";
+        tex = "latex";
+        text = "plaintext";
+        typst = "typst";
+        xhtml = "html";
+      };
     in
     {
       programs.nvf = {
@@ -48,6 +71,21 @@
 
               # New LSP configuration for Ruby LSP
               servers.ruby_lsp.cmd = lib.mkForce [ "${rubyWithLsp}/bin/ruby-lsp" ];
+
+              servers.ltex-plus = {
+                cmd = [ (lib.getExe' pkgs.ltex-ls-plus "ltex-ls-plus") ];
+                filetypes = builtins.attrNames ltexLanguageIds;
+                get_language_id = lib.generators.mkLuaInline ''
+                  function(_, filetype)
+                    return (${lib.generators.toLua { multiline = false; } ltexLanguageIds})[filetype]
+                  end
+                '';
+                settings.ltex = {
+                  enabled = lib.unique (builtins.attrValues ltexLanguageIds);
+                  language = "en-US";
+                  additionalRules.enablePickyRules = true;
+                };
+              };
             };
 
             languages = {
