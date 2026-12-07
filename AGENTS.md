@@ -133,6 +133,12 @@ It also fills in `XDG_RUNTIME_DIR` from the user's desktop runtime directory
 when the calling shell lacks it. This lets headless commands use the same
 PostgreSQL socket as the desktop session.
 
+An instance started before that fallback was added can still be running under
+`/tmp`. Stop it once from the project directory with
+`env -u XDG_RUNTIME_DIR -u TMPDIR devenv down $DEVENV_CMDLINE` in Bash, then
+use the regular start and stop commands. A second manager would contend for
+the same PostgreSQL and SeaweedFS data directories.
+
 The toolchain comes from here too. `nix_config/devenv/<app>/devenv.nix` imports
 the app's shell body over relative paths and wraps it in
 `shells/rails-devenv.nix`. That module takes `base`, `lib` and `root` explicitly,
@@ -192,28 +198,29 @@ dotenv does not overwrite variables that are already set, so exporting them from
 `xikolo.development.yml` is read by nothing — that file supplies the bucket
 *names*, which the app does use.
 
-`weed server` runs master, volume, filer and the S3 gateway as one process. Three
-of its settings are load-bearing, and all three fail in ways that point somewhere
-other than the cause:
+`weed server` runs master, volume, filer and the S3 gateway as one process.
+The checkout path determines its loopback ports and S3 identity. This keeps
+`S3_PROVIDER_ENDPOINT` consistent between direnv and service startup when
+other checkouts are running. If two checkouts select the same port block, the
+second gateway cannot bind and its S3 credentials are rejected by the first.
 
 - **`-volume.max`** defaults to 8. Each bucket becomes a *collection*, and a
   collection needs a volume of its own to be writable; a bucket created over the
   API has none until something writes to it. At the default, `local_s3:configure`
   reports success and the first write to the second bucket fails with "No
   writable volumes", which reaches Ruby as a bare `InternalError`.
-- **`-s3.port.iceberg=0`.** The Iceberg REST catalog defaults to a fixed 8181
-  that no port allocation covers, and failing to bind it is *fatal*, so without
-  this a second clone kills itself on startup and reports `gave_up`.
-- **`ready.exec`, not `ready.http.get`.** The S3 root answers 403 without
-  credentials, the http probe treats any non-2xx as still starting, and the
-  daemon then gives up after its startup timeout — with the process itself
-  running fine, which makes it look like everything stopped.
+- **`-s3.port.iceberg=0` and `-s3.port.lance=0`** disable unused listeners
+  with fixed ports that would otherwise conflict across checkouts.
+- **`ready.exec`** signs the bucket-listing request so readiness confirms
+  the gateway accepts this checkout's S3 credentials.
 
-The four listeners use `ports.<name>.allocate`, so a second clone takes the next
-free port rather than colliding, and `S3_PROVIDER_ENDPOINT` reads the allocated
-value. Note that the endpoint is fixed at evaluation time: if a clone was
-evaluated while the other was down it caches the same port, and it has to be
-re-evaluated once both are up.
+SeaweedFS stores master metadata in a directory named for its master port.
+On the first start after changing ports in an existing checkout, the retained
+volumes can trigger a volume growth freeze. Use `weed shell` to run
+`volume.list`, compare its inventory with the volume files in
+`$DEVENV_STATE/seaweedfs`, and run `volume.growth.resume` once they match.
+The master address uses the S3 port minus three for HTTP and the S3 port plus
+one for gRPC (for example, `-master=127.0.0.1:11400.11404` for S3 port 11403).
 
 ## Local Inkling 2 Mini
 

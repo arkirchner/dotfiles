@@ -19,15 +19,26 @@ let
   shells = ../../shells;
   base = import (shells + "/agent-xikolo.nix") { inherit pkgs; };
 
-  # The identity seaweedfs authenticates against. One identity, and it needs
+  # Keep the gateway endpoint stable across shell loads and service restarts.
+  # Assign a block of eight ports to this checkout: four HTTP and four gRPC.
+  checkoutHash = builtins.hashString "sha256" config.devenv.root;
+  portBlock = 10000 + 8 * (lib.mod (lib.fromHexString (builtins.substring 0 8 checkoutHash)) 2500);
+  masterPort = portBlock;
+  volumePort = portBlock + 1;
+  filerPort = portBlock + 2;
+  s3Port = portBlock + 3;
+  s3Endpoint = "http://127.0.0.1:${toString s3Port}";
+  s3AccessKey = "xikolo-${builtins.substring 0 16 checkoutHash}";
+  s3SecretKey = checkoutHash;
+
+  # The identity SeaweedFS authenticates against. One identity, and it needs
   # "Admin" as well as Read/Write: `rake local_s3:configure` creates the buckets
   # and calls PutBucketPolicy on five of them, which are Admin operations.
   # SeaweedFS does implement PutBucketPolicy, so the public-read policies the
   # task sets are honoured.
   #
-  # These are development credentials for a store that only listens on
-  # loopback, and they have to match the S3_ACCESS_ID/S3_ACCESS_KEY exported
-  # below, so there is nothing to keep secret here.
+  # Use a distinct identity per checkout so a port collision fails
+  # authentication before a client can modify another checkout's buckets.
   s3Identity = pkgs.writeText "s3-identity.json" (
     builtins.toJSON {
       identities = [
@@ -35,8 +46,8 @@ let
           name = "xikolo";
           credentials = [
             {
-              accessKey = "xikolo";
-              secretKey = "xikolo";
+              accessKey = s3AccessKey;
+              secretKey = s3SecretKey;
             }
           ];
           actions = [
@@ -51,16 +62,6 @@ let
     }
   );
 
-  # Base ports for the four listeners `weed server` opens. These are only where
-  # devenv starts searching: it takes the first free port at or above each, so
-  # two clones of this app can be up at once and land on different ports. That
-  # is the same property the postgres socket hash gives the databases, and the
-  # reason S3_PROVIDER_ENDPOINT below is read from the allocated value instead
-  # of hardcoded to 8333.
-  s3BasePort = 8333;
-  masterBasePort = 9333;
-  volumeBasePort = 8080;
-  filerBasePort = 8888;
 in
 {
   imports = [
@@ -122,10 +123,7 @@ in
   # and -master.volumeSizeLimitMB keeps each volume small so that many of them
   # cost little disk.
   #
-  # -s3.port.iceberg=0 turns off the Iceberg REST catalog, which this app has no
-  # use for. It defaults to a fixed 8181 that no devenv port allocation covers,
-  # and failing to bind it is fatal, so without this the second clone of the app
-  # kills itself on startup and reports "gave_up" while the first keeps running.
+  # Disable the unused Iceberg and Lance listeners, which use fixed ports.
   processes.seaweedfs = {
     exec = ''
       # weed server checks that its data directory is writable at startup and
@@ -135,31 +133,28 @@ in
 
       exec ${lib.getExe pkgs.seaweedfs} server \
         -dir=${config.devenv.state}/seaweedfs \
+        -ip=127.0.0.1 \
         -s3 \
         -s3.config=${s3Identity} \
-        -master.port=${toString config.processes.seaweedfs.ports.master.value} \
-        -volume.port=${toString config.processes.seaweedfs.ports.volume.value} \
-        -filer.port=${toString config.processes.seaweedfs.ports.filer.value} \
-        -s3.port=${toString config.processes.seaweedfs.ports.s3.value} \
+        -master.port=${toString masterPort} \
+        -master.port.grpc=${toString (masterPort + 4)} \
+        -volume.port=${toString volumePort} \
+        -volume.port.grpc=${toString (volumePort + 4)} \
+        -filer.port=${toString filerPort} \
+        -filer.port.grpc=${toString (filerPort + 4)} \
+        -s3.port=${toString s3Port} \
+        -s3.port.grpc=${toString (s3Port + 4)} \
         -s3.port.iceberg=0 \
+        -s3.port.lance=0 \
         -volume.max=64 \
         -master.volumeSizeLimitMB=512
     '';
 
-    ports.master.allocate = masterBasePort;
-    ports.volume.allocate = volumeBasePort;
-    ports.filer.allocate = filerBasePort;
-    ports.s3.allocate = s3BasePort;
-
-    # The gateway is up once it answers at all. ready.exec with a plain curl,
-    # not ready.http.get: the S3 root returns 403 without credentials, and the
-    # http probe treats any non-2xx as "still starting", so it would never
-    # pass and the daemon would give up after its startup timeout. curl without
-    # --fail exits 0 on a 403, which still proves the gateway is serving, and
-    # non-zero on a refused connection, which is what we are waiting for.
+    # Confirm that this checkout's gateway accepts its S3 credentials.
     ready.exec = ''
-      curl -s -o /dev/null --max-time 5 \
-        http://127.0.0.1:${toString config.processes.seaweedfs.ports.s3.value}/
+      ${lib.getExe pkgs.curl} --fail --silent --output /dev/null --max-time 5 \
+        --aws-sigv4 aws:amz:us-east-1:s3 --user ${s3AccessKey}:${s3SecretKey} \
+        ${s3Endpoint}/
     '';
 
     restart.on = "always";
@@ -180,9 +175,9 @@ in
   # its MinIO defaults for the docker-compose setup, while this environment talks
   # to seaweedfs, with nothing changed in the app.
   env = {
-    S3_ACCESS_ID = "xikolo";
-    S3_ACCESS_KEY = "xikolo";
-    S3_PROVIDER_ENDPOINT = "http://127.0.0.1:${toString config.processes.seaweedfs.ports.s3.value}";
+    S3_ACCESS_ID = s3AccessKey;
+    S3_ACCESS_KEY = s3SecretKey;
+    S3_PROVIDER_ENDPOINT = s3Endpoint;
     AWS_REGION = "us-east-1";
   };
 }
