@@ -73,6 +73,11 @@
             set -g fish_pager_color_completion cdd6f4
             set -g fish_pager_color_description 6c7086
             fish_config prompt choose informative
+
+            function fish_right_prompt
+                fish_git_prompt
+            end
+
             ${tatConfig}
 
             # devenv's direnvrc exports DEVENV_CMDLINE, which holds the
