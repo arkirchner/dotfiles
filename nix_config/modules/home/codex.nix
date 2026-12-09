@@ -9,6 +9,19 @@
       skills = "${inputs.rails-consultant}/skills";
     in
     {
+      home.file.".codex/AGENTS.md".text = ''
+        # Personal development workflow
+
+        In projects that use devenv through `.envrc`, direnv loads the
+        development environment automatically. Run project commands directly
+        from the project root.
+
+        If a required service is unavailable, run `devenv-up` from the
+        project root in Fish, then retry the command.
+
+        For other setups, follow the repository's instructions.
+      '';
+
       programs.codex = {
         enable = true;
         skills = skills;
