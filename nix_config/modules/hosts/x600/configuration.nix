@@ -4,12 +4,7 @@ let
 in
 {
   flake.modules.nixos."nixosConfigurations/armin-pc" =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
+    { lib, pkgs, ... }:
     let
       model = "inkling-2-mini";
       listenAddress = "127.0.0.1";
@@ -78,11 +73,6 @@ in
     {
       networking.hostName = "armin-pc"; # Define your hostname.
       system.stateVersion = "24.11";
-
-      services.greetd.settings.initial_session = {
-        command = lib.getExe' config.programs.niri.package "niri-session";
-        user = "armin";
-      };
 
       home-manager.users.armin = {
         imports = [ hm."nixosConfigurations/armin-pc" ];
